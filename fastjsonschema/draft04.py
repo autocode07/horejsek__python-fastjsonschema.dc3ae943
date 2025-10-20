@@ -492,16 +492,23 @@ class CodeGeneratorDraft04(CodeGenerator):
         """
         self.create_variable_is_dict()
         with self.l('if {variable}_is_dict:'):
-            self.create_variable_keys()
-            for key, values in self._definition["dependencies"].items():
-                if values == [] or values is True:
-                    continue
-                with self.l('if "{}" in {variable}_keys:', key):
-                    if values is False:
-                        self.l('raise JsonSchemaException("{} in {name} must not be there")', key)
-                    elif isinstance(values, list):
-                        for value in values:
-                            with self.l('if "{}" not in {variable}_keys:', value):
-                                self.l('raise JsonSchemaException("{name} missing dependency {} for {}")', value, key)
+            for dependency_key, dependency_value in self._definition['dependencies'].items():
+                with self.l('if "{}" in {variable}:', dependency_key):
+                    if dependency_value is True or (isinstance(dependency_value, list) and not dependency_value):
+                        # True or empty array means no restriction
+                        continue
+                    elif dependency_value is False:
+                        # False means the property cannot exist
+                        self.l('raise JsonSchemaException("{name} must not contain property {}")', dependency_key)
+                    elif isinstance(dependency_value, list):
+                        # Property dependencies - array of required properties
+                        with self.l('if not all(prop in {variable} for prop in {dependency_value}):', dependency_value=dependency_value):
+                            self.l('raise JsonSchemaException("{name} missing dependencies {dependency_value} for {dependency_key}")', dependency_value=dependency_value, dependency_key=dependency_key)
                     else:
-                        self.generate_func_code_block(values, self._variable, self._variable_name, clear_variables=True)
+                        # Schema dependencies - validate against a schema
+                        self.generate_func_code_block(
+                            dependency_value,
+                            self._variable,
+                            self._variable_name,
+                            clear_variables=True
+                        )
