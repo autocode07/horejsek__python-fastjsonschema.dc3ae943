@@ -372,11 +372,23 @@ class CodeGeneratorDraft04(CodeGenerator):
                 self.l('raise JsonSchemaException("{name} must contain less than or equal to {maxProperties} properties")')
 
     def generate_required(self):
+        """
+        Means that object must have all required properties.
+
+        .. code-block:: python
+
+            {
+                'required': ['name', 'email'],
+            }
+
+        Valid object must contain both 'name' and 'email' properties.
+        """
         self.create_variable_is_dict()
         with self.l('if {variable}_is_dict:'):
-            self.create_variable_with_length()
-            with self.l('if not all(prop in {variable} for prop in {required}):'):
-                self.l('raise JsonSchemaException("{name} must contain {required} properties")')
+            self.create_variable_keys()
+            for required_property in self._definition['required']:
+                with self.l('if "{}" not in {variable}_keys:', required_property):
+                    self.l('raise JsonSchemaException("{name} must contain {required} property")', required=required_property)
 
     def generate_properties(self):
         """
