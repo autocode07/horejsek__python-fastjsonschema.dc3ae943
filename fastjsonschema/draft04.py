@@ -317,45 +317,37 @@ class CodeGeneratorDraft04(CodeGenerator):
         means everything is invalid.
         """
         items_definition = self._definition['items']
+    
+        # Handle boolean values (Draft 06+ feature, but handle defensively)
         if items_definition is True:
+            return  # True means no restrictions
+        elif items_definition is False:
+            self.create_variable_is_list()
+            with self.l('if {variable}_is_list:'):
+                self.create_variable_with_length()
+                with self.l('if {variable}_len > 0:'):
+                    self.l('raise JsonSchemaException("{name} must not contain any items")')
             return
-
+    
         self.create_variable_is_list()
         with self.l('if {variable}_is_list:'):
-            self.create_variable_with_length()
-            if items_definition is False:
-                with self.l('if {variable}:'):
-                    self.l('raise JsonSchemaException("{name} must not be there")')
-            elif isinstance(items_definition, list):
-                for idx, item_definition in enumerate(items_definition):
-                    with self.l('if {variable}_len > {}:', idx):
-                        self.l('{variable}_{0} = {variable}[{0}]', idx)
+            if isinstance(items_definition, list):
+                # Array of schemas - each schema applies to corresponding index
+                for index, item_definition in enumerate(items_definition):
+                    with self.l('if len({variable}) > {}:', index):
                         self.generate_func_code_block(
                             item_definition,
-                            '{}_{}'.format(self._variable, idx),
-                            '{}[{}]'.format(self._variable_name, idx),
+                            '{}[{}]'.format(self._variable, index),
+                            '{}[{}]'.format(self._variable_name, index),
                         )
-                    if isinstance(item_definition, dict) and 'default' in item_definition:
-                        self.l('else: {variable}.append({})', repr(item_definition['default']))
-
-                if 'additionalItems' in self._definition:
-                    if self._definition['additionalItems'] is False:
-                        self.l('if {variable}_len > {}: raise JsonSchemaException("{name} must contain only specified items")', len(items_definition))
-                    else:
-                        with self.l('for {variable}_x, {variable}_item in enumerate({variable}[{0}:], {0}):', len(items_definition)):
-                            self.generate_func_code_block(
-                                self._definition['additionalItems'],
-                                '{}_item'.format(self._variable),
-                                '{}[{{{}_x}}]'.format(self._variable_name, self._variable),
-                            )
             else:
-                if items_definition:
-                    with self.l('for {variable}_x, {variable}_item in enumerate({variable}):'):
-                        self.generate_func_code_block(
-                            items_definition,
-                            '{}_item'.format(self._variable),
-                            '{}[{{{}_x}}]'.format(self._variable_name, self._variable),
-                        )
+                # Single schema applies to all items
+                with self.l('for {variable}_index, {variable}_item in enumerate({variable}):'):
+                    self.generate_func_code_block(
+                        items_definition,
+                        '{}_item'.format(self._variable),
+                        '{}[{{{}_index}}]'.format(self._variable_name, self._variable),
+                    )
 
     def generate_min_properties(self):
         self.create_variable_is_dict()
